@@ -3,7 +3,7 @@ import { questions, replacementFor } from './questions';
 import { isDemo, loadGuest, registerGuest, saveGuest, type Guest } from './storage';
 import styles from './App.module.css';
 
-type Screen = 'invite' | 'name' | 'intro' | 'question' | 'waiting' | 'answers';
+type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers';
 
 export default function App() {
   const [screen, updateScreen] = useState<Screen>('invite');
@@ -67,8 +67,8 @@ export default function App() {
       const profile = await loadGuest();
       setGuest(profile);
       const route = history.state;
-      const valid = ['invite', 'name', 'intro', 'question', 'waiting', 'answers'];
-      let nextScreen: Screen = profile ? 'waiting' : 'invite';
+      const valid = ['invite', 'name', 'card', 'intro', 'question', 'waiting', 'answers'];
+      let nextScreen: Screen = profile ? (profile.completed ? 'waiting' : 'card') : 'invite';
       if (profile && valid.includes(route?.screen) && !['invite', 'name'].includes(route.screen)) nextScreen = route.screen;
       if (profile && nextScreen === 'question') {
         const position = Math.min(Math.max(route.index ?? 0, 0), profile.question_ids.length - 1);
@@ -103,7 +103,7 @@ export default function App() {
     try {
       const profile = await registerGuest(name.trim());
       setGuest(profile);
-      setScreen(profile.completed ? 'waiting' : 'intro');
+      setScreen(profile.completed ? 'waiting' : 'card');
     } catch { setError('Не получилось сохранить имя. Попробуй ещё раз.'); }
     finally { setBusy(false); }
   }
@@ -169,9 +169,6 @@ export default function App() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <button className={styles.home} onClick={() => { setError(''); setScreen('invite'); }} disabled={busy} aria-label="Приглашение">12 / 12</button>
-      </header>
 
       <main className={styles.main}>
         {screen === 'invite' && <section className={styles.invitation}>
@@ -195,6 +192,8 @@ export default function App() {
           </form>
           <button className={styles.textButton} onClick={() => setScreen('invite')} disabled={busy}>Назад</button>
         </section>}
+
+        {screen === 'card' && guest && <section className={`${styles.panel} ${styles.cardPanel}`}><p className={styles.eyebrow}>Маленькая просьба</p><h1 ref={heading} tabIndex={-1} className={styles.heading}>Сделай открытку своими руками</h1><p className={styles.body}>Возьми её с собой 12 декабря. Можно сделать самую простую — важна именно твоя.</p><img className={styles.cardExample} src={import.meta.env.BASE_URL + 'card-example.png'} alt="Объёмная открытка ручной работы в виде праздничного торта со свечами" width="800" height="1000" /><button className={styles.primary} onClick={() => setScreen('intro')}>Дальше</button></section>}
 
         {screen === 'intro' && guest && <section className={`${styles.panel} ${styles.lilac}`}>
           <h1 ref={heading} tabIndex={-1} className={styles.heading}>Ты в списке,<br /><em>{guest.name}!</em></h1>
