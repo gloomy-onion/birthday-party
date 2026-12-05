@@ -182,7 +182,7 @@ export default function App() {
               {loading ? 'Загружаем…' : guest ? 'Моя страница' : 'Я приду'}
             </button>
           </div>
-          <div className={styles.art}><img src="/birthday-still-life.png" alt="Торт со свечой и цветок в керамической вазе, в сиреневой волнистой рамке" fetchPriority="high" width="1024" height="1280" /></div>
+          <div className={styles.art}><img src={import.meta.env.BASE_URL + 'birthday-still-life.png'} alt="Торт со свечой и цветок в керамической вазе, в сиреневой волнистой рамке" fetchPriority="high" width="1024" height="1280" /></div>
         </section>}
 
         {screen === 'name' && <section className={styles.panel}>
