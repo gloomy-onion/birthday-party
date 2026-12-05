@@ -1,0 +1,12 @@
+@import url('https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Prata&display=swap');
+
+:root { font-family: 'Golos Text', sans-serif; color: #393d22; background: #fff6eb; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .6; }
+button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #5542a0; outline-offset: 5px; }
+button { touch-action: manipulation; }
+::selection { background: #d9bce7; color: #30331e; }

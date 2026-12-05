@@ -1,0 +1,69 @@
+import { createClient } from '@supabase/supabase-js';
+import { assignQuestions } from './questions';
+
+export type Guest = {
+  id: string;
+  name: string;
+  question_ids: number[];
+  answers: Record<string, string>;
+  completed: boolean;
+};
+
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const client = url && key ? createClient(url, key) : null;
+export const isDemo = !client;
+const storageKey = 'birthday-2026-guest-v1';
+
+export async function loadGuest(): Promise<Guest | null> {
+  if (!client) {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) return null;
+    const guest = JSON.parse(saved);
+    if (!guest.id || !Array.isArray(guest.question_ids) || !guest.answers) throw new Error('Не удалось прочитать сохранённую анкету.');
+    return guest;
+  }
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session) return null;
+  const { data, error } = await client.from('guests').select('*').eq('id', session.user.id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function registerGuest(name: string): Promise<Guest> {
+  let id: string = crypto.randomUUID();
+  if (client) {
+    const { data: { session }, error } = await client.auth.getSession();
+    if (error) throw error;
+    if (session) id = session.user.id;
+    else {
+      const { data, error: authError } = await client.auth.signInAnonymously();
+      if (authError) throw authError;
+      if (!data.user) throw new Error('Не удалось создать доступ. Попробуй ещё раз.');
+      id = data.user.id;
+    }
+    const existing = await loadGuest();
+    if (existing) return existing;
+  }
+  const guest: Guest = { id, name, question_ids: assignQuestions(), answers: {}, completed: false };
+  if (client) {
+    const { error } = await client.from('guests').insert(guest);
+    if (error) {
+      if (error.code === '23505') {
+        const existing = await loadGuest();
+        if (existing) return existing;
+      }
+      throw error;
+    }
+  } else localStorage.setItem(storageKey, JSON.stringify(guest));
+  return guest;
+}
+
+export async function saveGuest(guest: Guest) {
+  if (!client) { localStorage.setItem(storageKey, JSON.stringify(guest)); return; }
+  const { data, error } = await client.from('guests').update({
+    question_ids: guest.question_ids, answers: guest.answers, completed: guest.completed,
+  }).eq('id', guest.id).select('id').single();
+  if (error || !data) throw error ?? new Error('Не удалось сохранить ответ.');
+}
