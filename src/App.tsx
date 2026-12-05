@@ -177,7 +177,7 @@ export default function App() {
         {screen === 'invite' && <section className={styles.invitation}>
           <div className={styles.inviteCopy}>
             <h1 className={styles.title}>Приходи ко мне<br />на день <em>рождения</em></h1>
-            <div className={styles.details}><p>12 декабря 2026</p><p>Примерно в 18:00 <span aria-hidden="true">·</span> У меня дома</p></div>
+            <div className={styles.details}><p>12 декабря 2026</p><p>Примерно в 18:00 <span aria-hidden="true">·</span> У меня дома</p><p>Обязательно сделай открытку своими руками и возьми её с собой.</p></div>
             <button className={styles.primary} disabled={loading || busy || !!error} onClick={() => setScreen(guest ? 'waiting' : 'name')}>
               {loading ? 'Загружаем…' : guest ? 'Моя страница' : 'Я приду'}
             </button>
