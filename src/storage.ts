@@ -9,6 +9,8 @@ export type Guest = {
   completed: boolean;
 };
 
+export type QuizGuest = Pick<Guest, 'name' | 'question_ids' | 'answers'>;
+
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const client = url && key ? createClient(url, key) : null;
@@ -66,4 +68,12 @@ export async function saveGuest(guest: Guest) {
     question_ids: guest.question_ids, answers: guest.answers, completed: guest.completed,
   }).eq('id', guest.id).select('id').single();
   if (error || !data) throw error ?? new Error('Не удалось сохранить ответ.');
+}
+
+export async function loadQuizGuests(hostKey: string): Promise<QuizGuest[]> {
+  if (!client) throw new Error('Для квиза нужны подключённый Supabase и секрет ведущего.');
+  const { data, error } = await client.functions.invoke('quiz-guests', { body: { hostKey } });
+  if (error) throw new Error('Не удалось загрузить ответы. Проверь секрет ведущего и настройку Supabase Function.');
+  if (!Array.isArray(data?.guests)) throw new Error('Supabase Function вернула данные в неизвестном формате.');
+  return data.guests;
 }

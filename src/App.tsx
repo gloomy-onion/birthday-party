@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { questions, replacementFor } from './questions';
 import { isDemo, loadGuest, registerGuest, saveGuest, type Guest } from './storage';
+import { QuizGame } from './QuizGame';
 import styles from './App.module.css';
 
-type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers';
+type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers' | 'quiz';
 
 export default function App() {
   const [screen, updateScreen] = useState<Screen>('invite');
@@ -67,9 +68,9 @@ export default function App() {
       const profile = await loadGuest();
       setGuest(profile);
       const route = history.state;
-      const valid = ['invite', 'name', 'card', 'intro', 'question', 'waiting', 'answers'];
-      let nextScreen: Screen = profile ? (profile.completed ? 'waiting' : 'card') : 'invite';
-      if (profile && valid.includes(route?.screen) && !['invite', 'name'].includes(route.screen)) nextScreen = route.screen;
+      const valid = ['invite', 'name', 'card', 'intro', 'question', 'waiting', 'answers', 'quiz'];
+      let nextScreen: Screen = window.location.hash === '#quiz' || route?.screen === 'quiz' ? 'quiz' : profile ? (profile.completed ? 'waiting' : 'card') : 'invite';
+      if (profile && window.location.hash !== '#quiz' && valid.includes(route?.screen) && !['invite', 'name'].includes(route.screen)) nextScreen = route.screen;
       if (profile && nextScreen === 'question') {
         const position = Math.min(Math.max(route.index ?? 0, 0), profile.question_ids.length - 1);
         setIndex(position);
@@ -178,6 +179,7 @@ export default function App() {
             <button className={styles.primary} disabled={loading || busy || !!error} onClick={() => setScreen(guest ? 'waiting' : 'name')}>
               {loading ? 'Загружаем…' : guest ? 'Моя страница' : 'Я приду'}
             </button>
+            <button className={styles.textButton} onClick={() => setScreen('quiz')}>Квиз для вечеринки</button>
           </div>
           <div className={styles.art}><img src={import.meta.env.BASE_URL + 'birthday-still-life.png'} alt="Торт со свечой и цветок в керамической вазе, в сиреневой волнистой рамке" fetchPriority="high" width="1024" height="1280" /></div>
         </section>}
@@ -250,6 +252,8 @@ export default function App() {
           </article>)}
           <button className={styles.primary} onClick={() => setScreen('waiting')}>На мою страницу</button>
         </section>}
+
+        {screen === 'quiz' && <QuizGame heading={heading} onBack={() => setScreen('invite')} />}
 
         {error && <div role="alert" className={styles.error}>{error}{screen === 'invite' && <button className={styles.textButton} onClick={() => void restore()}>Повторить</button>}</div>}
       </main>
