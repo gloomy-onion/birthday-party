@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { questions, replacementFor } from './questions';
 import { isDemo, loadGuest, registerGuest, saveGuest, type Guest } from './storage';
+import { MissionPage } from './MissionPage';
 import { QuizGame } from './QuizGame';
 import styles from './App.module.css';
 
-type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers' | 'quiz';
+type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers' | 'quiz' | 'missions';
 
 export default function App() {
   const [screen, updateScreen] = useState<Screen>('invite');
@@ -71,6 +72,7 @@ export default function App() {
       const valid = ['invite', 'name', 'card', 'intro', 'question', 'waiting', 'answers', 'quiz'];
       let nextScreen: Screen = window.location.hash === '#quiz' || route?.screen === 'quiz' ? 'quiz' : profile ? (profile.completed ? 'waiting' : 'card') : 'invite';
       if (profile && window.location.hash !== '#quiz' && valid.includes(route?.screen) && !['invite', 'name'].includes(route.screen)) nextScreen = route.screen;
+      if (profile?.completed && window.location.hash === '#missions') nextScreen = 'missions';
       if (profile && nextScreen === 'question') {
         const position = Math.min(Math.max(route.index ?? 0, 0), profile.question_ids.length - 1);
         setIndex(position);
@@ -235,7 +237,12 @@ export default function App() {
               {guest.completed ? 'Посмотреть и изменить ответы' : 'Продолжить анкету'}
             </button>
           </div>
-          <div className={styles.lockedCard}><span className={styles.lock} aria-hidden="true">✳</span><h2>У тебя будет<br />свой секрет</h2><p>Три миссии откроются на вечеринке.</p></div>
+          <div className={styles.lockedCard}>
+            <span className={styles.lock} aria-hidden="true">✳</span>
+            <h2>Секретные миссии</h2>
+            <p>Три задания на выбор. Выполни хотя бы одно и постарайся остаться незамеченным.</p>
+            {guest.completed && <button className={styles.secondary} onClick={() => setScreen('missions')}>Мои миссии</button>}
+          </div>
           <p className={styles.accessNote}>Открывай приглашение в этом же браузере, чтобы вернуться к своей анкете.</p>
         </section>}
 
@@ -253,6 +260,7 @@ export default function App() {
           <button className={styles.primary} onClick={() => setScreen('waiting')}>На мою страницу</button>
         </section>}
 
+        {screen === 'missions' && guest?.completed && <MissionPage heading={heading} onBack={() => setScreen('waiting')} />}
         {screen === 'quiz' && <QuizGame heading={heading} onBack={() => setScreen('invite')} />}
 
         {error && <div role="alert" className={styles.error}>{error}{screen === 'invite' && <button className={styles.textButton} onClick={() => void restore()}>Повторить</button>}</div>}

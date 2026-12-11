@@ -11,6 +11,8 @@ export type Guest = {
 
 export type QuizGuest = Pick<Guest, 'name' | 'question_ids' | 'answers'>;
 
+export type Missions = { status: 'locked' | 'unavailable' } | { status: 'ready'; tasks: string[]; done: boolean[] };
+
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const client = url && key ? createClient(url, key) : null;
@@ -76,4 +78,16 @@ export async function loadQuizGuests(hostKey: string): Promise<QuizGuest[]> {
   if (error) throw new Error('Не удалось загрузить ответы. Проверь секрет ведущего и настройку Supabase Function.');
   if (!Array.isArray(data?.guests)) throw new Error('Supabase Function вернула данные в неизвестном формате.');
   return data.guests;
+}
+
+export async function loadMissions(update?: { number: number; done: boolean }): Promise<Missions> {
+  if (!client) return { status: 'unavailable' };
+  const { data, error } = await client.rpc('birthday_missions', update ? { mission_number: update.number, is_done: update.done } : {});
+  if (error) throw error;
+  if (data?.status === 'locked' || data?.status === 'unavailable') return { status: data.status };
+  if (data?.status === 'ready' && Array.isArray(data.tasks) && data.tasks.length === 3 && data.tasks.every((task: unknown) => typeof task === 'string') &&
+      Array.isArray(data.done) && data.done.length === 3 && data.done.every((done: unknown) => typeof done === 'boolean')) {
+    return { status: 'ready', tasks: data.tasks, done: data.done };
+  }
+  throw new Error('Не удалось прочитать миссии.');
 }
