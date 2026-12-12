@@ -3,9 +3,6 @@
 .heading { margin: 20px 0; font-family: 'Prata', Georgia, serif; font-size: clamp(2rem, 8vw, 3.2rem); font-weight: 400; line-height: 1.25; }
 .heading:focus { outline: none; }
 .copy { margin: 0 auto 22px; max-width: 500px; line-height: 1.7; }
-.form { display: grid; gap: 14px; max-width: 400px; margin: 0 auto; text-align: left; }
-.form label { font-size: .9rem; }
-.form input { width: 100%; min-height: 50px; border: 1px solid #92826d; border-radius: 14px; padding: 12px 15px; background: #fffaf4; color: #393d22; font: inherit; }
 .primary { display: block; width: 100%; min-height: 56px; margin: 18px auto; padding: 15px 20px; border: 0; border-radius: 32px; background: #b94116; color: #fffaf3; font: inherit; font-weight: 600; }
 .primary:disabled { opacity: .55; }
 .link { min-height: 44px; padding: 10px; border: 0; background: transparent; color: #4a4b35; font: inherit; font-size: .875rem; text-decoration: underline; text-underline-offset: 4px; }

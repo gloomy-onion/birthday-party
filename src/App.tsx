@@ -8,7 +8,7 @@ import styles from './App.module.css';
 type Screen = 'invite' | 'name' | 'card' | 'intro' | 'question' | 'waiting' | 'answers' | 'quiz' | 'missions';
 
 export default function App() {
-  const [screen, updateScreen] = useState<Screen>('invite');
+  const [screen, updateScreen] = useState<Screen>(() => window.location.hash === '#quiz' ? 'quiz' : 'invite');
   const [guest, setGuest] = useState<Guest | null>(null);
   const [name, setName] = useState('');
   const [index, setIndex] = useState(0);
@@ -48,7 +48,7 @@ export default function App() {
       const profile = guestRef.current;
       const route = event.state;
       const nextScreen = route?.screen ?? (profile ? 'waiting' : 'invite');
-      if (!profile && !['invite', 'name'].includes(nextScreen)) return;
+      if (!profile && !['invite', 'name', 'quiz'].includes(nextScreen)) return;
       if (nextScreen === 'question' && profile) {
         const position = Math.min(Math.max(route.index ?? 0, 0), profile.question_ids.length - 1);
         setIndex(position);
@@ -82,7 +82,9 @@ export default function App() {
       history.replaceState({ ...route, screen: nextScreen }, '', `#${nextScreen}`);
       updateScreen(nextScreen);
     }
-    catch { setError('Не удалось загрузить анкету. Проверь подключение и попробуй снова.'); }
+    catch {
+      if (window.location.hash !== '#quiz') setError('Не удалось загрузить анкету. Проверь подключение и попробуй снова.');
+    }
     finally { setLoading(false); }
   }
 

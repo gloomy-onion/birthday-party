@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { questions } from './questions';
 import { loadQuizGuests, type QuizGuest } from './storage';
 import styles from './QuizGame.module.css';
@@ -11,7 +11,6 @@ type QuizCard = GuessCard | MatchCard | ChoiceCard;
 type QuizRounds = QuizCard[][];
 
 export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingElement | null>; onBack: () => void }) {
-  const [hostKey, setHostKey] = useState('');
   const [rounds, setRounds] = useState<QuizRounds>([]);
   const [round, setRound] = useState(0);
   const [cardIndex, setCardIndex] = useState(0);
@@ -37,17 +36,15 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     else await document.exitFullscreen?.();
   }
 
-  async function start(event: FormEvent) {
-    event.preventDefault();
-    if (!hostKey.trim() || loading) return;
+  async function start() {
+    if (loading) return;
     setLoading(true);
     setError('');
     try {
-      const guests = await loadQuizGuests(hostKey.trim());
+      const guests = await loadQuizGuests();
       const game = makeRounds(guests);
       setRounds(game);
       setRound(0); setCardIndex(0); setScores([0, 0]); setFinished(false);
-      setHostKey('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось подготовить квиз.');
     } finally { setLoading(false); }
@@ -66,14 +63,9 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
   }
 
   if (!rounds.length) return <section className={styles.panel}>
-    <p className={styles.eyebrow}>Квиз для вечеринки</p>
-    <h1 ref={heading} tabIndex={-1} className={styles.heading}>Только для ведущей</h1>
-    <p className={styles.copy}>Ответы загрузятся из базы только после ввода секрета ведущей. Они не вшиты в сайт и не появятся в приглашении.</p>
-    <form className={styles.form} onSubmit={event => void start(event)}>
-      <label htmlFor="host-key">Секрет ведущей</label>
-      <input id="host-key" type="password" autoComplete="off" value={hostKey} onChange={event => setHostKey(event.target.value)} required />
-      <button className={styles.primary} disabled={loading || !hostKey.trim()}>{loading ? 'Загружаю ответы…' : 'Загрузить квиз'}</button>
-    </form>
+    <h1 ref={heading} tabIndex={-1} className={styles.heading}>Квиз для вечеринки</h1>
+    <p className={styles.copy}>Разделитесь на две команды. Выбирайте, чья очередь отвечать, на общем экране.</p>
+    <button className={styles.primary} disabled={loading} onClick={() => void start()}>{loading ? 'Загружаем квиз…' : 'Начать квиз'}</button>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <button className={styles.link} onClick={onBack}>К приглашению</button>
   </section>;

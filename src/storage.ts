@@ -9,7 +9,7 @@ export type Guest = {
   completed: boolean;
 };
 
-export type QuizGuest = Pick<Guest, 'name' | 'question_ids' | 'answers'>;
+export type QuizGuest = Pick<Guest, 'name' | 'answers'>;
 
 export type Missions = { status: 'locked' | 'unavailable' } | { status: 'ready'; tasks: string[]; done: boolean[] };
 
@@ -72,12 +72,11 @@ export async function saveGuest(guest: Guest) {
   if (error || !data) throw error ?? new Error('Не удалось сохранить ответ.');
 }
 
-export async function loadQuizGuests(hostKey: string): Promise<QuizGuest[]> {
-  if (!client) throw new Error('Для квиза нужны подключённый Supabase и секрет ведущего.');
-  const { data, error } = await client.functions.invoke('quiz-guests', { body: { hostKey } });
-  if (error) throw new Error('Не удалось загрузить ответы. Проверь секрет ведущего и настройку Supabase Function.');
-  if (!Array.isArray(data?.guests)) throw new Error('Supabase Function вернула данные в неизвестном формате.');
-  return data.guests;
+export async function loadQuizGuests(): Promise<QuizGuest[]> {
+  if (!client) throw new Error('Для квиза нужен подключённый Supabase.');
+  const { data, error } = await client.rpc('birthday_open_quiz');
+  if (error || !Array.isArray(data)) throw new Error('Не удалось загрузить квиз. Попробуй ещё раз.');
+  return data;
 }
 
 export async function loadMissions(update?: { number: number; done: boolean }): Promise<Missions> {
