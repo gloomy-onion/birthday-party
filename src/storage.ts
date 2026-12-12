@@ -9,7 +9,7 @@ export type Guest = {
   completed: boolean;
 };
 
-export type QuizEntry = { question_id: number; format: 'guess' | 'match' | 'choice'; name: string; answer: string };
+export type QuizEntry = { question_id: number; format: 'guess' | 'match' | 'choice'; name: string; answer: string; batch?: number };
 
 export type Missions = { status: 'locked' | 'unavailable' } | { status: 'ready'; tasks: string[]; done: boolean[] };
 
@@ -72,9 +72,9 @@ export async function saveGuest(guest: Guest) {
   if (error || !data) throw error ?? new Error('Не удалось сохранить ответ.');
 }
 
-export async function loadQuizEntries(): Promise<QuizEntry[]> {
+export async function loadQuizEntries(extra: boolean): Promise<QuizEntry[]> {
   if (!client) throw new Error('Для квиза нужен подключённый Supabase.');
-  const { data, error } = await client.rpc('birthday_quiz_continuation');
+  const { data, error } = await client.rpc(extra ? 'birthday_quiz_extra_answers' : 'birthday_quiz_continuation');
   if (error || !Array.isArray(data)) throw new Error('Не удалось загрузить квиз. Попробуй ещё раз.');
   return data;
 }

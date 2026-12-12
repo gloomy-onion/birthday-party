@@ -21,6 +21,7 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
   const [activeTeam, setActiveTeam] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [playingExtra, setPlayingExtra] = useState(false);
   const [presentation, setPresentation] = useState(false);
   const [finished, setFinished] = useState(false);
   const stage = useRef<HTMLElement>(null);
@@ -36,14 +37,16 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     else await document.exitFullscreen?.();
   }
 
-  async function start() {
+  async function start(extra = false) {
     if (loading) return;
     setLoading(true);
     setError('');
     try {
-      const entries = await loadQuizEntries();
-      const game = makeRounds(entries);
+      const entries = await loadQuizEntries(extra);
+      const game = makeRounds(entries, extra);
       setRounds(game);
+      setPlayingExtra(extra);
+      setActiveTeam(0);
       setRound(0); setCardIndex(0); setScores([0, 0]); setFinished(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось подготовить квиз.');
@@ -66,6 +69,7 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     <h1 ref={heading} tabIndex={-1} className={styles.heading}>Квиз для вечеринки</h1>
     <p className={styles.copy}>Разделитесь на две команды. Перед проверкой ответа выберите команду, которая отвечает. За верный ответ или пару команда получает один балл.</p>
     <button className={styles.primary} disabled={loading} onClick={() => void start()}>{loading ? 'Загружаем квиз…' : 'Начать квиз'}</button>
+    <button className={styles.link} disabled={loading} onClick={() => void start(true)}>Дополнительная игра</button>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <button className={styles.link} onClick={onBack}>К приглашению</button>
   </section>;
@@ -74,15 +78,20 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     <p className={styles.eyebrow}>Квиз завершён</p>
     <h1 ref={heading} tabIndex={-1} className={styles.heading}>Итоги игры</h1>
     <div className={styles.finalScores}><p>Команда 1 <strong>{scores[0]}</strong></p><p>Команда 2 <strong>{scores[1]}</strong></p></div>
-    <button className={styles.primary} onClick={() => { setRounds([]); setScores([0, 0]); }}>Вернуться</button>
+    {!playingExtra && <button className={styles.primary} disabled={loading} onClick={() => void start(true)}>{loading ? 'Загружаем квиз…' : 'Дополнительная игра'}</button>}
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    <button className={styles.link} disabled={loading} onClick={() => { setRounds([]); setScores([0, 0]); setError(''); }}>Вернуться</button>
   </section>;
 
   const card = rounds[round][cardIndex];
   const roundNames = ['Чей это ответ?', 'Соедини пары', 'Угадай ответ человека'];
+  let cardLabel = `Раунд ${round + 1}: ${roundNames[round]} · Вопрос ${cardIndex + 1} из ${rounds[round].length}`;
+  if (playingExtra) cardLabel = `Дополнительная игра · Карточка ${cardIndex + 1} из ${rounds[round].length}`;
+  if (card.type === 'live') cardLabel = 'Бонус · Вопрос всем';
   const checkedPairs = card.type === 'match' ? card.pairs.filter(pair => matches[pair.name] === pair.text).length : 0;
   return <section ref={stage} className={`${styles.panel} ${styles.stage} ${presentation ? styles.presentation : ''}`}>
     <div className={styles.topline}>
-      <p className={styles.eyebrow}>{card.type === 'live' ? 'Бонус · Вопрос всем' : `Раунд ${round + 1}: ${roundNames[round]} · Вопрос ${cardIndex + 1} из ${rounds[round].length}`}</p>
+      <p className={styles.eyebrow}>{cardLabel}</p>
       <button className={styles.link} onClick={() => void togglePresentation()}>{presentation ? 'Выйти из показа' : 'На весь экран'}</button>
     </div>
     <div className={styles.scoreboard} aria-label="Счёт">
@@ -129,21 +138,23 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
   </section>;
 }
 
-function makeRounds(entries: QuizEntry[]): QuizRounds {
+function makeRounds(entries: QuizEntry[], extra: boolean): QuizRounds {
   const names = [...new Set(entries.map(entry => entry.name))];
   if (names.length < 3) throw new Error('В подборке не хватило участников для квиза.');
-  const byQuestion = new Map<number, QuizEntry[]>();
+  const groups = new Map<string, QuizEntry[]>();
   for (const entry of entries) {
-    const group = byQuestion.get(entry.question_id) ?? [];
+    const key = `${entry.question_id}:${entry.batch ?? 0}`;
+    const group = groups.get(key) ?? [];
     group.push(entry);
-    byQuestion.set(entry.question_id, group);
+    groups.set(key, group);
   }
 
   const guessCards: GuessCard[] = [];
   const matchCards: MatchCard[] = [];
   const choiceGroups: QuizEntry[][] = [];
-  for (const [questionId, group] of byQuestion) {
+  for (const group of groups.values()) {
     const [entry] = group;
+    const questionId = entry.question_id;
     if (entry.format === 'guess') {
       const choices = shuffle([entry.name, ...shuffle(names.filter(name => name !== entry.name)).slice(0, 2)]);
       guessCards.push({ type: 'guess', questionId, text: entry.answer, correct: entry.name, choices });
@@ -154,7 +165,7 @@ function makeRounds(entries: QuizEntry[]): QuizRounds {
       choiceGroups.push(group);
     }
   }
-  if (guessCards.length !== 7 || matchCards.length !== 6 || choiceGroups.length !== 6) {
+  if (!extra && (guessCards.length !== 7 || matchCards.length !== 6 || choiceGroups.length !== 6)) {
     throw new Error('В подборке не хватило карточек для всех раундов.');
   }
 
@@ -171,6 +182,18 @@ function makeRounds(entries: QuizEntry[]): QuizRounds {
       choices: options.map(option => ({ text: option.answer, owner: option.name })),
     };
   });
+  if (extra) {
+    const sets = [shuffle(guessCards), shuffle(matchCards), choiceCards];
+    const cards: QuizCard[] = [];
+    const longest = Math.max(...sets.map(set => set.length));
+    for (let index = 0; index < longest; index++) {
+      for (const set of sets) {
+        const card = set[index];
+        if (card) cards.push(card);
+      }
+    }
+    return [cards];
+  }
   return [shuffle(guessCards), shuffle(matchCards), choiceCards, [{ type: 'live', questionId: 19 }]];
 }
 
