@@ -4,11 +4,12 @@ import { loadQuizGuests, type QuizGuest } from './storage';
 import styles from './QuizGame.module.css';
 
 type Entry = { name: string; questionId: number; text: string };
-type GuessCard = { type: 'guess'; prompt: string; text: string; correct: string; choices: string[] };
-type MatchCard = { type: 'match'; pairs: { name: string; text: string }[]; choices: string[] };
-type ChoiceCard = { type: 'choice'; prompt: string; correct: string; choices: { text: string; owner: string }[] };
+type GuessCard = { type: 'guess'; questionId: number; text: string; correct: string; choices: string[] };
+type MatchCard = { type: 'match'; questionId: number; pairs: { name: string; text: string }[]; choices: string[] };
+type ChoiceCard = { type: 'choice'; questionId: number; name: string; correct: string; choices: { text: string; owner: string }[] };
 type QuizCard = GuessCard | MatchCard | ChoiceCard;
 type QuizRounds = QuizCard[][];
+const matchLetters = ['А', 'Б', 'В'];
 
 export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingElement | null>; onBack: () => void }) {
   const [rounds, setRounds] = useState<QuizRounds>([]);
@@ -64,7 +65,7 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
 
   if (!rounds.length) return <section className={styles.panel}>
     <h1 ref={heading} tabIndex={-1} className={styles.heading}>Квиз для вечеринки</h1>
-    <p className={styles.copy}>Разделитесь на две команды. Выбирайте, чья очередь отвечать, на общем экране.</p>
+    <p className={styles.copy}>Разделитесь на две команды. Перед проверкой ответа выберите команду, которая отвечает. За верный ответ или пару команда получает один балл.</p>
     <button className={styles.primary} disabled={loading} onClick={() => void start()}>{loading ? 'Загружаем квиз…' : 'Начать квиз'}</button>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <button className={styles.link} onClick={onBack}>К приглашению</button>
@@ -86,11 +87,13 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
       <button className={styles.link} onClick={() => void togglePresentation()}>{presentation ? 'Выйти из показа' : 'На весь экран'}</button>
     </div>
     <div className={styles.scoreboard} aria-label="Счёт">
-      {scores.map((score, i) => <button key={i} className={`${styles.team} ${activeTeam === i ? styles.activeTeam : ''}`} onClick={() => setActiveTeam(i)}>Команда {i + 1}: {score}</button>)}
+      {scores.map((score, i) => <button key={i} aria-pressed={activeTeam === i} className={`${styles.team} ${activeTeam === i ? styles.activeTeam : ''}`} onClick={() => setActiveTeam(i)}>Команда {i + 1}: {score}</button>)}
     </div>
 
+    <h1 ref={heading} tabIndex={-1} className={styles.heading}>{questions[card.questionId]}</h1>
+
     {card.type === 'guess' && <>
-      <h1 ref={heading} tabIndex={-1} className={styles.heading}>{card.prompt}</h1>
+      <p className={styles.instruction}>Кто дал этот ответ?</p>
       <blockquote className={styles.answerQuote}>«{card.text}»</blockquote>
       <div className={styles.options}>{card.choices.map(name => <button key={name} disabled={revealed} className={`${styles.option} ${selected === name ? styles.selected : ''}`} onClick={() => setSelected(name)}>{name}</button>)}</div>
       {revealed && <p className={styles.feedback} role="status">Это ответ: {card.correct}</p>}
@@ -98,13 +101,23 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     </>}
 
     {card.type === 'match' && <>
-      <h1 ref={heading} tabIndex={-1} className={styles.heading}>Кто что ответил?</h1>
-      <div className={styles.matchList}>{card.pairs.map(pair => <label key={pair.name} className={styles.matchRow}><span>{pair.name}</span><select aria-label={`Ответ участника ${pair.name}`} value={matches[pair.name] ?? ''} disabled={revealed} onChange={event => setMatches(value => ({ ...value, [pair.name]: event.target.value }))}><option value="">Выбери ответ</option>{card.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}</select>{revealed && <small>{matches[pair.name] === pair.text ? 'Верно!' : `Правильный ответ: ${pair.text}`}</small>}</label>)}</div>
+      <p className={styles.instruction}>Подбери букву ответа к каждому имени.</p>
+      <ul className={styles.matchChoices}>{card.choices.map((choice, index) => <li key={choice}><strong>{matchLetters[index]}.</strong> {choice}</li>)}</ul>
+      <div className={styles.matchList}>{card.pairs.map(pair => (
+        <label key={pair.name} className={styles.matchRow}>
+          <span>{pair.name}</span>
+          <select aria-label={`Ответ участника ${pair.name}`} value={matches[pair.name] ?? ''} disabled={revealed} onChange={event => setMatches(value => ({ ...value, [pair.name]: event.target.value }))}>
+            <option value="">Выбери букву</option>
+            {card.choices.map((choice, index) => <option key={choice} value={choice}>{matchLetters[index]}</option>)}
+          </select>
+          {revealed && <small>{matches[pair.name] === pair.text ? 'Верно!' : `Правильный ответ: ${matchLetters[card.choices.indexOf(pair.text)]}`}</small>}
+        </label>
+      ))}</div>
       {!revealed ? <button className={styles.primary} disabled={Object.keys(matches).length !== card.pairs.length || new Set(Object.values(matches)).size !== card.pairs.length} onClick={() => reveal(checkedPairs)}>Проверить пары</button> : <button className={styles.primary} onClick={nextCard}>Дальше</button>}
     </>}
 
     {card.type === 'choice' && <>
-      <h1 ref={heading} tabIndex={-1} className={styles.heading}>{card.prompt}</h1>
+      <p className={styles.instruction}>Какой из этих ответов принадлежит участнику по имени <strong>{card.name}</strong>?</p>
       <div className={styles.options}>{card.choices.map(choice => <button key={`${choice.owner}-${choice.text}`} disabled={revealed} className={`${styles.option} ${selected === choice.text ? styles.selected : ''}`} onClick={() => setSelected(choice.text)}>{choice.text}</button>)}</div>
       {revealed && <div className={styles.feedback} role="status">{card.choices.map(choice => <p key={choice.owner}><strong>{choice.owner}:</strong> «{choice.text}»</p>)}</div>}
       {!revealed ? <button className={styles.primary} disabled={!selected} onClick={() => reveal(selected === card.correct ? 1 : 0)}>Проверить ответ</button> : <button className={styles.primary} onClick={nextCard}>Дальше</button>}
@@ -123,15 +136,10 @@ function makeRounds(guests: QuizGuest[]): QuizRounds {
   const guessCards: GuessCard[] = [];
   for (const entry of entries) {
     const choices = shuffle([entry.name, ...shuffle(names.filter(name => name !== entry.name)).slice(0, 2)]);
-    if (choices.length === 3) guessCards.push({ type: 'guess', prompt: 'Кто оставил этот ответ?', text: entry.text, correct: entry.name, choices });
+    if (choices.length === 3) guessCards.push({ type: 'guess', questionId: entry.questionId, text: entry.text, correct: entry.name, choices });
     if (guessCards.length === 5) break;
   }
-  const matchEntries: Entry[] = [];
-  for (const entry of entries) if (!matchEntries.some(item => item.name === entry.name || item.text === entry.text)) matchEntries.push(entry);
-  const pairs = matchEntries.slice(0, 3).map(({ name, text }) => ({ name, text }));
-  if (pairs.length !== 3 || new Set(pairs.map(pair => pair.text)).size !== 3) throw new Error('Пока не нашлось трёх разных ответов для раунда на пары.');
-  const matchCard: MatchCard = { type: 'match', pairs, choices: shuffle(pairs.map(pair => pair.text)) };
-
+  let matchCard: MatchCard | undefined;
   const choiceCards: ChoiceCard[] = [];
   const byQuestion = new Map<number, Entry[]>();
   for (const entry of entries) byQuestion.set(entry.questionId, [...(byQuestion.get(entry.questionId) ?? []), entry]);
@@ -139,17 +147,23 @@ function makeRounds(guests: QuizGuest[]): QuizRounds {
     const unique = [...new Map(answers.map(answer => [answer.name, answer])).values()];
     const distinct = [...new Map(unique.map(answer => [answer.text, answer])).values()];
     if (distinct.length < 3) continue;
+    if (!matchCard) {
+      const pairs = shuffle(distinct).slice(0, 3).map(({ name, text }) => ({ name, text }));
+      matchCard = { type: 'match', questionId, pairs, choices: shuffle(pairs.map(pair => pair.text)) };
+      continue;
+    }
     const [target, ...others] = shuffle(distinct).slice(0, 3);
     const options = shuffle([target, ...others]);
     choiceCards.push({
       type: 'choice',
-      prompt: `Как ${target.name} ответил(а) на вопрос: «${questions[questionId]}»?`,
+      questionId,
+      name: target.name,
       correct: target.text,
       choices: options.map(answer => ({ text: answer.text, owner: answer.name })),
     });
     if (choiceCards.length === 5) break;
   }
-  if (!guessCards.length || !choiceCards.length) throw new Error('Для каждого формата пока не хватает общих ответов. Дождись, пока больше гостей завершат анкету.');
+  if (!matchCard || !choiceCards.length) throw new Error('Для квиза нужны хотя бы два вопроса с тремя разными ответами.');
   return [guessCards, [matchCard], choiceCards];
 }
 
