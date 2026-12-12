@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { questions } from './questions';
-import { loadQuizGuests, type QuizGuest } from './storage';
+import { loadQuizEntries, type QuizEntry } from './storage';
 import styles from './QuizGame.module.css';
 
-type Entry = { name: string; questionId: number; text: string };
 type GuessCard = { type: 'guess'; questionId: number; text: string; correct: string; choices: string[] };
 type MatchCard = { type: 'match'; questionId: number; pairs: { name: string; text: string }[]; choices: string[] };
 type ChoiceCard = { type: 'choice'; questionId: number; name: string; correct: string; choices: { text: string; owner: string }[] };
-type QuizCard = GuessCard | MatchCard | ChoiceCard;
+type QuizCard = GuessCard | MatchCard | ChoiceCard | { type: 'live'; questionId: number };
 type QuizRounds = QuizCard[][];
 const matchLetters = ['А', 'Б', 'В'];
 
@@ -42,8 +41,8 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
     setLoading(true);
     setError('');
     try {
-      const guests = await loadQuizGuests();
-      const game = makeRounds(guests);
+      const entries = await loadQuizEntries();
+      const game = makeRounds(entries);
       setRounds(game);
       setRound(0); setCardIndex(0); setScores([0, 0]); setFinished(false);
     } catch (reason) {
@@ -83,7 +82,7 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
   const checkedPairs = card.type === 'match' ? card.pairs.filter(pair => matches[pair.name] === pair.text).length : 0;
   return <section ref={stage} className={`${styles.panel} ${styles.stage} ${presentation ? styles.presentation : ''}`}>
     <div className={styles.topline}>
-      <p className={styles.eyebrow}>Раунд {round + 1}: {roundNames[round]} · Вопрос {cardIndex + 1} из {rounds[round].length}</p>
+      <p className={styles.eyebrow}>{card.type === 'live' ? 'Бонус · Вопрос всем' : `Раунд ${round + 1}: ${roundNames[round]} · Вопрос ${cardIndex + 1} из ${rounds[round].length}`}</p>
       <button className={styles.link} onClick={() => void togglePresentation()}>{presentation ? 'Выйти из показа' : 'На весь экран'}</button>
     </div>
     <div className={styles.scoreboard} aria-label="Счёт">
@@ -122,49 +121,57 @@ export function QuizGame({ heading, onBack }: { heading: RefObject<HTMLHeadingEl
       {revealed && <div className={styles.feedback} role="status">{card.choices.map(choice => <p key={choice.owner}><strong>{choice.owner}:</strong> «{choice.text}»</p>)}</div>}
       {!revealed ? <button className={styles.primary} disabled={!selected} onClick={() => reveal(selected === card.correct ? 1 : 0)}>Проверить ответ</button> : <button className={styles.primary} onClick={nextCard}>Дальше</button>}
     </>}
+    {card.type === 'live' && <>
+      <p className={styles.instruction}>Каждый может ответить вслух. Этот вопрос без баллов.</p>
+      <button className={styles.primary} onClick={nextCard}>Посмотреть итог</button>
+    </>}
     <button className={styles.link} onClick={onBack}>Выйти из квиза</button>
   </section>;
 }
 
-function makeRounds(guests: QuizGuest[]): QuizRounds {
-  const entries = shuffle(guests.flatMap(guest => Object.entries(guest.answers)
-    .map(([id, text]) => ({ name: guest.name, questionId: Number(id), text: text.trim() }))
-    .filter(entry => entry.text && questions[entry.questionId])));
+function makeRounds(entries: QuizEntry[]): QuizRounds {
   const names = [...new Set(entries.map(entry => entry.name))];
-  if (names.length < 3 || entries.length < 6) throw new Error('Пока мало завершённых анкет для квиза. Нужны ответы хотя бы трёх гостей.');
+  if (names.length < 3) throw new Error('В подборке не хватило участников для квиза.');
+  const byQuestion = new Map<number, QuizEntry[]>();
+  for (const entry of entries) {
+    const group = byQuestion.get(entry.question_id) ?? [];
+    group.push(entry);
+    byQuestion.set(entry.question_id, group);
+  }
 
   const guessCards: GuessCard[] = [];
-  for (const entry of entries) {
-    const choices = shuffle([entry.name, ...shuffle(names.filter(name => name !== entry.name)).slice(0, 2)]);
-    if (choices.length === 3) guessCards.push({ type: 'guess', questionId: entry.questionId, text: entry.text, correct: entry.name, choices });
-    if (guessCards.length === 5) break;
-  }
-  let matchCard: MatchCard | undefined;
-  const choiceCards: ChoiceCard[] = [];
-  const byQuestion = new Map<number, Entry[]>();
-  for (const entry of entries) byQuestion.set(entry.questionId, [...(byQuestion.get(entry.questionId) ?? []), entry]);
-  for (const [questionId, answers] of byQuestion) {
-    const unique = [...new Map(answers.map(answer => [answer.name, answer])).values()];
-    const distinct = [...new Map(unique.map(answer => [answer.text, answer])).values()];
-    if (distinct.length < 3) continue;
-    if (!matchCard) {
-      const pairs = shuffle(distinct).slice(0, 3).map(({ name, text }) => ({ name, text }));
-      matchCard = { type: 'match', questionId, pairs, choices: shuffle(pairs.map(pair => pair.text)) };
-      continue;
+  const matchCards: MatchCard[] = [];
+  const choiceGroups: QuizEntry[][] = [];
+  for (const [questionId, group] of byQuestion) {
+    const [entry] = group;
+    if (entry.format === 'guess') {
+      const choices = shuffle([entry.name, ...shuffle(names.filter(name => name !== entry.name)).slice(0, 2)]);
+      guessCards.push({ type: 'guess', questionId, text: entry.answer, correct: entry.name, choices });
+    } else if (entry.format === 'match') {
+      const pairs = shuffle(group.map(({ name, answer }) => ({ name, text: answer })));
+      matchCards.push({ type: 'match', questionId, pairs, choices: shuffle(pairs.map(pair => pair.text)) });
+    } else {
+      choiceGroups.push(group);
     }
-    const [target, ...others] = shuffle(distinct).slice(0, 3);
-    const options = shuffle([target, ...others]);
-    choiceCards.push({
-      type: 'choice',
-      questionId,
-      name: target.name,
-      correct: target.text,
-      choices: options.map(answer => ({ text: answer.text, owner: answer.name })),
-    });
-    if (choiceCards.length === 5) break;
   }
-  if (!matchCard || !choiceCards.length) throw new Error('Для квиза нужны хотя бы два вопроса с тремя разными ответами.');
-  return [guessCards, [matchCard], choiceCards];
+  if (guessCards.length !== 7 || matchCards.length !== 6 || choiceGroups.length !== 6) {
+    throw new Error('В подборке не хватило карточек для всех раундов.');
+  }
+
+  const featured = new Set([...guessCards.map(card => card.correct), ...matchCards.flatMap(card => card.pairs.map(pair => pair.name))]);
+  const choiceCards: ChoiceCard[] = shuffle(choiceGroups).map(group => {
+    const options = shuffle(group);
+    const target = options.find(option => !featured.has(option.name)) ?? options[0];
+    featured.add(target.name);
+    return {
+      type: 'choice',
+      questionId: target.question_id,
+      name: target.name,
+      correct: target.answer,
+      choices: options.map(option => ({ text: option.answer, owner: option.name })),
+    };
+  });
+  return [shuffle(guessCards), shuffle(matchCards), choiceCards, [{ type: 'live', questionId: 19 }]];
 }
 
 function shuffle<T>(values: T[]): T[] {
